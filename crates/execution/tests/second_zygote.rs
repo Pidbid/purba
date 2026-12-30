@@ -1,17 +1,13 @@
 //! A zygote that loads nothing and ends before it is ready stops its module,
 //! as a zygote that ends before its load ends does.
 
-#![expect(
-    clippy::disallowed_methods,
-    reason = "a test of execution runs each step that hand runs"
-)]
-
-mod common;
+mod hand_common;
 
 use std::ffi::CString;
+use std::ops::ControlFlow;
 
 use purba_errors::Error;
-use purba_execution::{Purba, Started};
+use purba_execution::Handed;
 use pyo3::Python;
 
 /// A module whose load leaves a thread alive. A zygote that loads nothing then
@@ -31,34 +27,35 @@ const TEST_THREADED: &str = "import threading\n\n\
 fn a_zygote_that_loads_nothing_and_ends_before_it_is_ready_stops_its_module() {
     let first = std::env::temp_dir().join(format!("purba-second-{}", std::process::id()));
     let _ = std::fs::remove_file(&first);
-    let module = common::module("test_threaded_load.py", TEST_THREADED);
-    let stopped = common::attach(|purba: &Purba<'_>| {
-        Python::attach(|py| {
-            let code = CString::new(format!(
-                "import atexit\nimport os\n\nclear = atexit._clear\n\n\
-                 def clear_or_exit():\n    if not os.path.exists({first:?}):\n        \
-                 with open({first:?}, 'w') as mark:\n            \
-                 mark.write(str(os.getpid()))\n    \
-                 elif open({first:?}).read() != str(os.getpid()):\n        \
-                 os._exit(7)\n    clear()\n\n\
-                 atexit._clear = clear_or_exit\n"
-            ))
-            .expect("the code holds no NUL");
-            py.run(&code, None, None)
-                .expect("the second zygote exits 7 before it is ready");
-        });
-        match purba.zygote(&module) {
-            Started::Loaded(..) | Started::Unreached => None,
-            Started::Stopped(stop) => Some((
-                stop.error.line(),
-                stop.threads.iter().map(Error::line).collect::<Vec<_>>(),
-            )),
-        }
+    let module = hand_common::module("test_threaded_load.py", TEST_THREADED, &["test_one"]);
+    Python::initialize();
+    Python::attach(|py| {
+        let code = CString::new(format!(
+            "import atexit\nimport os\n\nclear = atexit._clear\n\n\
+             def clear_or_exit():\n    if not os.path.exists({first:?}):\n        \
+             with open({first:?}, 'w') as mark:\n            \
+             mark.write(str(os.getpid()))\n    \
+             elif open({first:?}).read() != str(os.getpid()):\n        \
+             os._exit(7)\n    clear()\n\n\
+             atexit._clear = clear_or_exit\n"
+        ))
+        .expect("the code holds no NUL");
+        py.run(&code, None, None)
+            .expect("the second zygote exits 7 before it is ready");
+    });
+    let stopped = hand_common::hand(vec![module], |handed| {
+        let Handed::Stopped { error, threads, .. } = handed else {
+            panic!("the module stops");
+        };
+        ControlFlow::Break((
+            error.line(),
+            threads.iter().map(Error::line).collect::<Vec<_>>(),
+        ))
     });
     std::fs::remove_file(&first).expect("the first zygote marked that it cleared");
     assert_eq!(
         stopped,
-        Some((
+        ControlFlow::Break((
             "project error: its process exited 7 before its load ended".to_owned(),
             vec!["project error: thread L raised ZeroDivisionError: division by zero".to_owned()],
         )),
