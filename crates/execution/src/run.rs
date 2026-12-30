@@ -262,6 +262,8 @@ struct Zygote {
     bytes: Vec<u8>,
     /// The error of a frame that holds no message. purba trusts no frame after it.
     unreadable: Option<Error>,
+    /// Whether the zygote forks a process whose pid purba did not read yet.
+    forking: bool,
     /// The wait status of the zygote, once purba reaped it.
     reaped: Option<libc::c_int>,
     /// The wait status that `Event::Ended` gave, once it did.
@@ -432,7 +434,7 @@ impl Purba<'_> {
         let (tests_in, tests_out) = pipe().map_err(fork_error)?;
         let (frames_in, frames_out) = pipe().map_err(fork_error)?;
         let wake = wake().map_err(fork_error)?;
-        match fork(self.py, Role::Zygote, None).map_err(fork_error)? {
+        match fork(self.py, Role::Zygote, || {}).map_err(fork_error)? {
             Forked::Child => worker::zygote(
                 self,
                 module,
@@ -461,6 +463,7 @@ impl Zygote {
             frames: Some(File::from(frames)),
             bytes: Vec::new(),
             unreadable: None,
+            forking: false,
             reaped: None,
             ended: None,
             interrupted: false,
@@ -480,8 +483,8 @@ impl Zygote {
     }
 
     /// Waits for the next event. On the way, it takes the messages that every caller
-    /// takes alike: an interrupt that a child kept, the pid of a test's process or of a
-    /// replay, and the pid of a reader.
+    /// takes alike: an interrupt that a child kept, the fork of a test's process or of a
+    /// replay, its pid, and the pid of a reader.
     ///
     /// Once the module's process ended, purba reads on while the test's process
     /// runs, since that one still sends what it found. It waits for no other
@@ -494,17 +497,20 @@ impl Zygote {
             }
             match self.message() {
                 Some(Message::Kept(signum)) => interrupt::adopt(signum),
-                Some(Message::Born(pid)) => process::keep_born(pid),
-                Some(Message::Forked(pid)) => process::follow_test(pid),
+                Some(Message::Forking) => self.forking = true,
+                Some(Message::Forked(pid)) => {
+                    self.forking = false;
+                    process::follow_test(pid);
+                }
                 Some(Message::Reader(pid)) => process::follow_reader(pid),
                 Some(message) => return Event::Frame(message),
                 None => {
                     self.reaped = self.reaped.or_else(|| self.child.ended());
                     // This comes before the read, so that the read finds each byte that
                     // a process wrote before its end.
-                    let last = self
-                        .reaped
-                        .filter(|_| self.frames.is_none() || !process::born_runs());
+                    let last = self.reaped.filter(|_| {
+                        self.frames.is_none() || !(self.forking || process::test_runs())
+                    });
                     let limit = match (last, self.reaped) {
                         (Some(_), _) => 0,
                         (None, Some(_)) => LOOK,
@@ -684,6 +690,7 @@ impl Case<'_> {
             Event::Frame(Message::Changed(stock)) => self.changed.push(stock),
             Event::Interrupt => sent.arrived = true,
             Event::Frame(Message::Ended(status)) => {
+                zygote.forking = false;
                 process::follow_test(0);
                 sent.end = Ok(status);
                 return self.next(zygote);

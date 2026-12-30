@@ -119,8 +119,7 @@ fn live_as_zygote(
             Way::Test => Role::Test,
             Way::Replay(_) => Role::Replay,
         };
-        let mut born = |pid| send(&mut frames, &Message::Born(pid));
-        match fork(py, role, Some(&mut born)) {
+        match fork(py, role, || send(&mut frames, &Message::Forking)) {
             Ok(Forked::Child) => {
                 drop(tests);
                 live_as_child(
@@ -432,7 +431,7 @@ fn read(py: Python<'_>, later: Range<usize>) -> Alone {
         if interrupt::first() != 0 {
             break;
         }
-        let reader = match fork(py, Role::Reader, None) {
+        let reader = match fork(py, Role::Reader, || {}) {
             Ok(Forked::Child) => {
                 // Python's hooks drop an interrupt that arrived during the fork,
                 // and this process ignores each later one.

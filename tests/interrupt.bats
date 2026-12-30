@@ -739,19 +739,6 @@ LINES
   [[ ! -e ended ]] || false
 }
 
-# The hook runs in the test's process, before the test starts.
-@test "a second interrupt ends a test's process that still runs a fork hook of its module" {
-  cd "${BATS_TEST_TMPDIR:?set by bats}"
-  printf '%s\n' 'import os, time' 'from pathlib import Path' 'def hold():' \
-    '    Path("marker").touch()' '    time.sleep(4)' '    Path("ended").touch()' \
-    'os.register_at_fork(after_in_child=hold)' 'def test_one():' '    assert 1 == 1' >test_hook.py
-
-  run -0 --separate-stderr interrupt test_hook.py 0 alone TERM TERM
-
-  [[ "${stderr}" == *$'\npurba ended by SIGTERM' ]] || false
-  [[ ! -e ended ]] || false
-}
-
 # The replay alone writes the marker, kills its zygote and then itself, and so
 # sends no verdict. The mask keeps the SIGINT from the replay, which must end
 # by its own SIGKILL. A replay that ends alone gives a verdict, so the second

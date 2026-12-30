@@ -42,11 +42,9 @@ pub enum Message {
     Reloads,
     /// The load returned, and kept its module or met an interrupt.
     Loaded,
-    /// The zygote forked the process of a test or of a replay: its pid. The process
-    /// sends this itself. `process::fork` says when.
-    Born(libc::pid_t),
-    /// The process of a test or of a replay ran the fork hooks of the module: its pid.
-    /// From now on, purba sends it an interrupt.
+    /// The zygote is about to fork the process of a test or of a replay.
+    Forking,
+    /// The process of a test or of a replay started: its pid.
     Forked(libc::pid_t),
     /// A process that reads one expectation alone started: its pid. Or it
     /// ended: 0.
@@ -291,7 +289,7 @@ pub mod tests {
             Message::Ready,
             Message::Reloads,
             Message::Loaded,
-            Message::Born(4321),
+            Message::Forking,
             Message::Forked(4321),
             Message::Reader(4322),
             Message::Facts(Box::new(Facts {
@@ -495,7 +493,7 @@ pub mod tests {
             Message::Ready => "Ready",
             Message::Reloads => "Reloads",
             Message::Loaded => "Loaded",
-            Message::Born(_) => "Born",
+            Message::Forking => "Forking",
             Message::Forked(_) => "Forked",
             Message::Reader(_) => "Reader",
             Message::Facts(_) => "Facts",
