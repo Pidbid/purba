@@ -1,0 +1,46 @@
+== test_follows_the_hint
+test_follows_the_hint.py::test_takes project error: [unexpected-warning] line 7 of helper gave ResourceWarning: subprocess 2943400 is still running (…/subprocess.py:1127)
+1 case: 1 blocked; 1 project error
+exit 4
+== test_local_handle
+test_local_handle.py::test_takes project error: [unexpected-warning] helper gave ResourceWarning: subprocess 2943392 is still running (…/subprocess.py:1127)
+1 case: 1 blocked; 1 project error
+exit 4
+== test_mix
+test_mix.py::test_build_and_act project error: [unexpected-warning] line 7 of loud gave UserWarning: made (test_mix.py:7); line 21 gave UserWarning: again (test_mix.py:16), and a test expects a warning by warns
+test_mix.py::test_raised project error: raises raised ValueError: no port
+    raised in raises() at test_mix.py:12
+2 cases: 2 blocked; 2 project errors
+exit 4
+== test_nested
+test_nested.py::test_nested project error: [unexpected-warning] line 8 of inner gave ResourceWarning: subprocess 2943419 is still running (…/subprocess.py:1127)
+test_nested.py::test_stacklevel project error: [unexpected-warning] line 21 of loud gave DeprecationWarning: old name (…/bin/purba:8)
+2 cases: 2 blocked; 2 project errors
+exit 4
+== test_no_handle
+test_no_handle.py::test_takes project error: [unexpected-warning] line 7 of helper gave ResourceWarning: subprocess 2943417 is still running (…/subprocess.py:1127)
+1 case: 1 blocked; 1 project error
+exit 4
+== test_records_in_fixture
+test_records_in_fixture.py::test_takes passed
+1 case: 1 passed
+exit 0
+== test_suppressed
+test_suppressed.py::test_takes passed
+    ⚠ suppressed [unexpected-warning] line 7 of helper gave ResourceWarning: subprocess 2943426 is still running (…/subprocess.py:1127)
+      reason: the helper outlives the fixture
+1 case: 1 passed; 1 suppressed
+exit 0
+== test_undo
+test_undo.py::test_takes project error: [unexpected-warning] line 12 of Helper.discard gave ResourceWarning: subprocess 2943428 is still running (…/subprocess.py:1127)
+1 case: 1 blocked; 1 project error
+exit 4
+== test_warns_in_fixture
+test_warns_in_fixture.py::test_user passed
+test_warns_in_fixture.py::test_process passed
+2 cases: 2 passed
+exit 0
+== test_warns_in_stock
+test_warns_in_stock.py::test_takes passed
+1 case: 1 passed
+exit 0
