@@ -123,7 +123,12 @@ fn through(path: &str, source: &str, functions: &[&'static str]) -> Vec<Step> {
                 Handed::ModuleLine(path, error) => {
                     (Owned::Load(path.as_path().to_path_buf()), error)
                 }
-                _ => panic!("the module loads, and each test runs"),
+                Handed::Stopped { error, .. } | Handed::Ended { error, .. } => {
+                    panic!("the module loads, and each test runs: {error}")
+                }
+                Handed::Unreached(_) | Handed::Blocked(..) => {
+                    panic!("the module loads, and each test runs")
+                }
             };
             let (_, lines) = steps.last_mut().expect("the load is the first step");
             lines.push((owner, without_ident(error.to_string())));

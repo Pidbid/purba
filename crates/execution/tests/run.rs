@@ -81,9 +81,9 @@ fn under(
                 }
                 Handed::Stopped { error, .. } => return ControlFlow::Break(error.line()),
                 Handed::TestLine(..) | Handed::ModuleLine(..) => {}
-                Handed::Ended { .. } | Handed::Unreached(_) | Handed::Blocked(..) => {
-                    panic!("each test runs")
-                }
+                Handed::Ended { error, .. } => panic!("each test runs: {error}"),
+                Handed::Unreached(_) => panic!("no interrupt is kept"),
+                Handed::Blocked(_, words) => panic!("no test is blocked: {words}"),
             }
             ControlFlow::Continue(())
         })

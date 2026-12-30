@@ -258,8 +258,6 @@ test_last.py::test_one passed
 LINES
 }
 
-# The module's load leaves a thread alive, so each test's process and each
-# replay load the module themselves. Only the replay's load raises.
 # Writes `leave.py`. `leave()` forks a process that holds each pipe of the run for 15
 # seconds, and writes its pid in `held`. It closes what bats reads.
 leave_a_process() {
@@ -272,6 +270,13 @@ leave_a_process() {
 # Fails unless the process of `leave()` still runs, and ends it.
 end_the_process() {
   kill "$(<held)"
+}
+
+# Writes `test_held.py`, whose load calls `leave()` and exits.
+exit_in_the_load() {
+  leave_a_process
+  printf '%s\n' 'import os' 'from leave import leave' 'leave()' 'os._exit(3)' \
+    'def test_one():' '    assert 1 == 1' >test_held.py
 }
 
 # Runs its arguments with SIGCHLD masked, through the Python beside purba, since a
@@ -305,23 +310,94 @@ rerun 1 blocked: purba @.purba/failed.q
 LINES
 }
 
-@test "a load that exits stops its module, though a process that it forked runs on" {
+# The first hook runs in the test's process, and the second one in the zygote. The second
+# one is a C function, so the zygote dies as soon as it can after the fork.
+@test "a zygote that dies as it forks a test leaves the case its outcome" {
   cd "${BATS_TEST_TMPDIR:?set by bats}"
-  leave_a_process
-  printf '%s\n' 'import os' 'from leave import leave' 'leave()' 'os._exit(3)' \
-    'def test_one():' '    assert 1 == 1' >test_held.py
-  local start
-  for start in env masking_sigchld; do
-    PYTHONPATH=. run -4 --separate-stderr "${start}" purba test_held.py 3>&-
-    end_the_process
+  local hook
+  for hook in after_in_child=end 'after_in_parent=partial(os.kill, ZYGOTE, signal.SIGKILL)'; do
+    printf '%s\n' 'import os, signal, time' 'from functools import partial' \
+      'ZYGOTE = os.getpid()' 'def end():' \
+      '    os.kill(ZYGOTE, signal.SIGKILL)' '    time.sleep(0.3)' \
+      "os.register_at_fork(${hook})" \
+      'def test_one():' '    assert 1 == 1' 'def test_two():' '    assert 2 == 2' >test_fork.py
+
+    run -4 --separate-stderr purba test_fork.py
 
     diff -u - <(printf '%s\n' "${output}") <<'LINES'
+test_fork.py::test_one passed
+test_fork.py project error: the module's process died by SIGKILL
+test_fork.py::test_two blocked: the module's process died by SIGKILL
+2 cases: 1 passed, 1 blocked; 1 project error
+rerun 1 blocked: purba @.purba/failed.q
+LINES
+  done
+}
+
+# The zygote ends in the hook of its second fork, so the second case has no process.
+@test "a zygote that ends before it forks a test ends its case, though another process runs on" {
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  leave_a_process
+  printf '%s\n' 'import os' 'from leave import leave' 'leave()' 'forks = []' 'def end():' \
+    '    forks.append(1)' '    if len(forks) == 2:' '        os._exit(3)' \
+    'os.register_at_fork(before=end)' \
+    'def test_one():' '    assert 1 == 1' 'def test_two():' '    assert 2 == 2' >test_held.py
+
+  PYTHONPATH=. run -4 --separate-stderr purba test_held.py 3>&-
+  end_the_process
+
+  diff -u - <(printf '%s\n' "${output}") <<'LINES'
+test_held.py::test_one passed
+test_held.py::test_two project error: the module's process exited 3
+2 cases: 1 passed, 1 blocked; 1 project error
+rerun 1 blocked: purba @.purba/failed.q
+LINES
+}
+
+@test "a load that exits stops its module, though a process that it forked runs on" {
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  exit_in_the_load
+
+  PYTHONPATH=. run -4 --separate-stderr purba test_held.py 3>&-
+  end_the_process
+
+  diff -u - <(printf '%s\n' "${output}") <<'LINES'
 test_held.py project error: its process exited 3 before its load ended
 test_held.py::test_one blocked: test_held.py did not load
 1 case: 1 blocked; 1 project error
 rerun 1 blocked: purba @.purba/failed.q
 LINES
-  done
+}
+
+@test "a load that exits stops its module too in a run that starts with SIGCHLD masked" {
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  exit_in_the_load
+
+  PYTHONPATH=. run -4 --separate-stderr masking_sigchld purba test_held.py 3>&-
+  end_the_process
+
+  diff -u - <(printf '%s\n' "${output}") <<'LINES'
+test_held.py project error: its process exited 3 before its load ended
+test_held.py::test_one blocked: test_held.py did not load
+1 case: 1 blocked; 1 project error
+rerun 1 blocked: purba @.purba/failed.q
+LINES
+}
+
+# The pipe of frames ends 0.3 seconds before the process does.
+@test "a load that closes each file descriptor and then exits names its exit code" {
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  printf '%s\n' 'import os, time' 'os.closerange(3, 256)' 'time.sleep(0.3)' 'os._exit(3)' \
+    'def test_one():' '    assert 1 == 1' >test_closes.py
+
+  run -4 --separate-stderr purba test_closes.py
+
+  diff -u - <(printf '%s\n' "${output}") <<'LINES'
+test_closes.py project error: its process exited 3 before its load ended
+test_closes.py::test_one blocked: test_closes.py did not load
+1 case: 1 blocked; 1 project error
+rerun 1 blocked: purba @.purba/failed.q
+LINES
 }
 
 # The first process of a container can leave each orphan a zombie, which still has its
@@ -347,12 +423,19 @@ sys.exit(subprocess.run(sys.argv[1:]).returncode)' purba test_dies.py
   printf '%s\n' 'import signal' 'def test_masked():' \
     '    masked = signal.SIGCHLD in signal.pthread_sigmask(signal.SIG_BLOCK, [])' \
     '    assert masked is True' >test_mask.py
+  cp test_mask.py test_second_module.py
 
-  run -0 --separate-stderr masking_sigchld purba test_mask.py
+  run -0 --separate-stderr masking_sigchld purba
 
-  [[ "${output}" == $'test_mask.py::test_masked passed\n1 case: 1 passed' ]] || false
+  diff -u - <(printf '%s\n' "${output}") <<'LINES'
+test_mask.py::test_masked passed
+test_second_module.py::test_masked passed
+2 cases: 2 passed
+LINES
 }
 
+# The module's load leaves a thread alive, so each test's process and each
+# replay load the module themselves. Only the replay's load raises.
 @test "a replay whose own load raises gives the case the error of that load" {
   cd "${BATS_TEST_TMPDIR:?set by bats}"
   printf '%s\n' 'import threading' 'from pathlib import Path' \

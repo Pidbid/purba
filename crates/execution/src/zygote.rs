@@ -603,6 +603,8 @@ mod tests {
                     if sending.write_all(frame).is_err() {
                         break;
                     }
+                    // Each write then reaches the reader by itself.
+                    std::thread::sleep(Duration::from_millis(1));
                 }
             };
             let held = match ends {
@@ -701,6 +703,30 @@ mod tests {
             ],
             "each line charges what the replay says, and its first row names the expectation"
         );
+    }
+
+    #[test]
+    fn a_case_gives_the_same_whether_its_bytes_come_one_by_one_or_all_at_once() {
+        let sent = Facts {
+            expectations: vec![held_at(0), owed(held_at(1))],
+            ..held()
+        };
+        let bytes = [case(sent).concat(), replayed(Verdict::Fails).concat()].concat();
+        for frames in [bytes.iter().map(|byte| vec![*byte]).collect(), vec![bytes]] {
+            let writes = frames.len();
+            let ran = ran_on(frames, Marks::default());
+            assert_eq!(
+                ran.result
+                    .map(|outcome| outcome.kind().clone())
+                    .map_err(|error| error.to_string()),
+                Err(
+                    "[readings-differ] assert x == 1 holds after the expectations before it, \
+                     and not when read alone"
+                        .to_owned()
+                ),
+                "{writes} writes give the facts, and the verdict of the replay"
+            );
+        }
     }
 
     /// The outcome and the count of the lines of a case with two expectations,
