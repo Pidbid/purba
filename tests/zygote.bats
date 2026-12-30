@@ -260,6 +260,99 @@ LINES
 
 # The module's load leaves a thread alive, so each test's process and each
 # replay load the module themselves. Only the replay's load raises.
+# Writes `leave.py`. `leave()` forks a process that holds each pipe of the run for 15
+# seconds, and writes its pid in `held`. It closes what bats reads.
+leave_a_process() {
+  printf '%s\n' 'import os, time' 'from pathlib import Path' 'def leave():' '    pid = os.fork()' \
+    '    if pid == 0:' '        null = os.open(os.devnull, os.O_RDWR)' '        os.dup2(null, 1)' \
+    '        os.dup2(null, 2)' '        time.sleep(15)' '        os._exit(0)' \
+    '    Path("held").write_text(str(pid))' >leave.py
+}
+
+# Fails unless the process of `leave()` still runs, and ends it.
+end_the_process() {
+  kill "$(<held)"
+}
+
+# Runs its arguments with SIGCHLD masked, through the Python beside purba, since a
+# shell gives no way to mask a signal.
+masking_sigchld() {
+  local purba
+  purba=$(command -v purba)
+  "${purba%/*}/python" -c 'import os, signal, sys
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGCHLD])
+os.execvp(sys.argv[1], sys.argv[1:])' "$@"
+}
+
+# The test outlives the zygote, and sends its facts after purba saw that end.
+@test "a zygote that dies ends its case, though a process that the test forked runs on" {
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  leave_a_process
+  printf '%s\n' 'import os, signal, time' 'from leave import leave' 'def test_one():' \
+    '    leave()' '    os.kill(os.getppid(), signal.SIGKILL)' '    time.sleep(0.3)' \
+    '    assert 1 == 1' \
+    'def test_two():' '    assert 2 == 2' >test_held.py
+
+  PYTHONPATH=. run -4 --separate-stderr purba test_held.py 3>&-
+  end_the_process
+
+  diff -u - <(printf '%s\n' "${output}") <<'LINES'
+test_held.py::test_one passed
+test_held.py project error: the module's process died by SIGKILL
+test_held.py::test_two blocked: the module's process died by SIGKILL
+2 cases: 1 passed, 1 blocked; 1 project error
+rerun 1 blocked: purba @.purba/failed.q
+LINES
+}
+
+@test "a load that exits stops its module, though a process that it forked runs on" {
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  leave_a_process
+  printf '%s\n' 'import os' 'from leave import leave' 'leave()' 'os._exit(3)' \
+    'def test_one():' '    assert 1 == 1' >test_held.py
+  local start
+  for start in env masking_sigchld; do
+    PYTHONPATH=. run -4 --separate-stderr "${start}" purba test_held.py 3>&-
+    end_the_process
+
+    diff -u - <(printf '%s\n' "${output}") <<'LINES'
+test_held.py project error: its process exited 3 before its load ended
+test_held.py::test_one blocked: test_held.py did not load
+1 case: 1 blocked; 1 project error
+rerun 1 blocked: purba @.purba/failed.q
+LINES
+  done
+}
+
+# The first process of a container can leave each orphan a zombie, which still has its
+# pid. `prctl(36, 1)` gives purba's parent the orphans of purba:
+# https://man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html
+@test "a zygote that dies ends its case, though nothing waits for the test's process" {
+  [[ "${OSTYPE:-}" == linux* ]] || skip "only Linux gives a process the orphans of another"
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  printf '%s\n' 'import os, signal' 'def test_one():' '    os.kill(os.getppid(), signal.SIGKILL)' \
+    '    assert 1 == 1' >test_dies.py
+  local purba
+  purba=$(command -v purba)
+
+  run -0 --separate-stderr timeout 20 "${purba%/*}/python" -c 'import ctypes, subprocess, sys
+assert ctypes.CDLL(None).prctl(36, 1) == 0
+sys.exit(subprocess.run(sys.argv[1:]).returncode)' purba test_dies.py
+
+  [[ "${output}" == $'test_dies.py::test_one passed\n1 case: 1 passed' ]] || false
+}
+
+@test "a run that starts with SIGCHLD masked gives each test that mask" {
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  printf '%s\n' 'import signal' 'def test_masked():' \
+    '    masked = signal.SIGCHLD in signal.pthread_sigmask(signal.SIG_BLOCK, [])' \
+    '    assert masked is True' >test_mask.py
+
+  run -0 --separate-stderr masking_sigchld purba test_mask.py
+
+  [[ "${output}" == $'test_mask.py::test_masked passed\n1 case: 1 passed' ]] || false
+}
+
 @test "a replay whose own load raises gives the case the error of that load" {
   cd "${BATS_TEST_TMPDIR:?set by bats}"
   printf '%s\n' 'import threading' 'from pathlib import Path' \
