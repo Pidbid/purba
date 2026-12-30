@@ -66,7 +66,7 @@ Each job sits in one module, so a change to a job starts there.
 - **One module owns each process of a run.** `process` holds the only list of pids. It forks, signals and ends each holder, the zygote and each test's process. It does the same for each process that reads an expectation alone, and for each process that holds a `Shared` stock. It forks the guard, and holds the code that the guard runs.
 - **The watch orders its own calls.** The [worker](../../CONTEXT.md#worker) makes one call around each step of a case. So a new check that needs only these steps changes no line of the worker.
 - **The worker holds the task of an async case.** Fixtures gives it each input and each undo as a step. So a sync case and an async case take one path, and fixtures never calls the test.
-- **The tests of execution call `hand`.** `Purba::zygote` and `Zygote::run` become private. `attach` stays public, for a test that runs Python before a run.
+- **The tests of execution call `hand`.** `Purba::zygote` and `Zygote::run` are private. `attach` stays public, for a test that runs Python before a run.
 - **The part that uses the value of a dial owns the dial.** So `cases-at-once`, `timeout` and `random-seed` belong to execution, `pythonpath` belongs to assertion, and `passed-output` belongs to reporting.
 - **Execution hands on what each case and each load wrote, and reporting says whether it prints.** For each text, execution also says whether CPython itself wrote in it. So no other part says which outcomes count against the run.
 
@@ -106,7 +106,7 @@ It accepts a step that the worker runs with no call of the watch. The reviewer l
 
 No command checks the place of another job yet.
 [Wayfinder: the builds of execution, its reshape first and then each job that a record decided](https://github.com/kalonji-tools/purba/issues/1950) builds the rest.
-Once the steps are private, the compiler refuses a call of `Purba::zygote` or `Zygote::run` outside the crate.
+The compiler refuses a call of `Purba::zygote` or `Zygote::run` outside the crate.
 
 [What shape, design and architecture does execution take, once the open questions of this map are decided?](https://github.com/kalonji-tools/purba/issues/1785) decided this record.
 [Where does each job of execution on `main` reach into another, and what has that cost?](https://github.com/kalonji-tools/purba/issues/1827) measured `main`.
