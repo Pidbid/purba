@@ -334,6 +334,37 @@ LINES
   done
 }
 
+# A busy process holds the one CPU of the zygote. So a zygote that does not wait for the
+# test's process mostly dies before that process runs. Six modules make that sure.
+@test "a zygote that dies just after a fork leaves the case its outcome on a busy CPU" {
+  [[ "${OSTYPE:-}" == linux* ]] || skip "only Linux lets a process pick its CPU"
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  cat >test_busy_1.py <<'PY'
+import os, signal, time
+from functools import partial
+
+os.sched_setaffinity(0, {min(os.sched_getaffinity(0))})
+if os.fork() == 0:
+    end = time.monotonic() + 0.5
+    while time.monotonic() < end:
+        pass
+    os._exit(0)
+os.register_at_fork(
+    before=partial(os.sched_setscheduler, 0, os.SCHED_IDLE, os.sched_param(0)),
+    after_in_parent=partial(os.kill, os.getpid(), signal.SIGKILL),
+)
+
+def test_one():
+    assert 1 == 1
+PY
+  local n
+  for n in 2 3 4 5 6; do cp test_busy_1.py "test_busy_${n}.py"; done
+
+  run -0 --separate-stderr purba
+
+  [[ "${output}" == *"6 cases: 6 passed" ]] || false
+}
+
 # The zygote ends in the hook of its second fork, so the second case has no process.
 @test "a zygote that ends before it forks a test ends its case, though another process runs on" {
   cd "${BATS_TEST_TMPDIR:?set by bats}"
