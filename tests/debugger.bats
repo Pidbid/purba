@@ -406,11 +406,11 @@ LINES
   diff -u <(printf '%s\n' "${plain}") <(printf '%s\n' "${output}")
 }
 
-@test "a zygote that dies leaves the case its outcome, though a debugger replaces os.fork" {
+@test "a zygote that dies as it forks leaves the case its outcome under a debugger" {
   follow
-  printf '%s\n' 'import os, signal, time' 'def test_one():' \
-    '    os.kill(os.getppid(), signal.SIGKILL)' '    time.sleep(0.3)' '    assert 1 == 1' \
-    >test_dies.py
+  printf '%s\n' 'import os, signal' 'from functools import partial' \
+    'os.register_at_fork(after_in_parent=partial(os.kill, os.getpid(), signal.SIGKILL))' \
+    'def test_one():' '    assert 1 == 1' >test_dies.py
 
   run -0 --separate-stderr purba test_dies.py
 
