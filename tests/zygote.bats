@@ -310,6 +310,28 @@ rerun 1 blocked: purba @.purba/failed.q
 LINES
 }
 
+# The replay alone kills the zygote. The thread makes a replay read the second expectation.
+@test "a zygote that dies during a replay leaves the case its outcome" {
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  cat >test_replay_dies.py <<'PY'
+import os, signal, threading, time
+from pathlib import Path
+
+def test_one():
+    threading.Thread(target=threading.Event().wait, daemon=True).start()
+    replay = Path("ran").exists()
+    Path("ran").touch()
+    os.kill(os.getppid(), [0, signal.SIGKILL][replay])
+    time.sleep(0.3 * replay)
+    assert 1 == 1
+    assert 2 == 2
+PY
+
+  run -0 --separate-stderr purba test_replay_dies.py
+
+  [[ "${output}" == $'test_replay_dies.py::test_one passed\n1 case: 1 passed' ]] || false
+}
+
 # The first hook runs in the test's process, and the second one in the zygote. The second
 # one is a C function, so the zygote dies as soon as it can after the fork.
 @test "a zygote that dies as it forks a test leaves the case its outcome" {

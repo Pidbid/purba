@@ -406,6 +406,17 @@ LINES
   diff -u <(printf '%s\n' "${plain}") <(printf '%s\n' "${output}")
 }
 
+@test "a zygote that dies leaves the case its outcome, though a debugger replaces os.fork" {
+  follow
+  printf '%s\n' 'import os, signal, time' 'def test_one():' \
+    '    os.kill(os.getppid(), signal.SIGKILL)' '    time.sleep(0.3)' '    assert 1 == 1' \
+    >test_dies.py
+
+  run -0 --separate-stderr purba test_dies.py
+
+  [[ "${output}" == $'test_dies.py::test_one passed\n1 case: 1 passed' ]] || false
+}
+
 # purba stops as the zygote forks, and a helper process lets it go on 0.4 seconds later.
 # So the frame of `test_long` fills the pipe, and the test's process still writes it as
 # the fork returns in the zygote.
