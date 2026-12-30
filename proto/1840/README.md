@@ -36,7 +36,7 @@ pytest is the original, and oxitest 4.0.0 is a port.
 **D** is C with no hint: `line 7 of helper gave ResourceWarning: … (…/subprocess.py:1127)`.
 `9cf67828` builds it, after raters 2 and 3 found the weak point of C.
 [`probe/out-D.txt`](probe/out-D.txt) holds what it prints for each module of [`probe/`](probe), and [`probe/out-C.txt`](probe/out-C.txt) holds the same for C.
-It has no score.
+It has no score in this round. [The second round](round2/README.md) rates it beside C.
 
 ## Found, and not about a form of this rating
 

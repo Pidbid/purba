@@ -1,0 +1,3 @@
+rater1 oxitest=W C=Q D=K
+rater2 oxitest=F C=W D=R
+rater3 oxitest=R C=Q D=D

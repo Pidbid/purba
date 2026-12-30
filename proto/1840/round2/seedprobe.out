@@ -1,0 +1,75 @@
+== seed 1, pytest
+============================== 5 passed in 1.19s ===============================
+exit 0
+== seed 1, oxitest
+  4 passed · 1 warning
+        │  ResourceWarning: subprocess 3280642 is still running
+        │  DeprecationWarning: This process (pid=3280474) is multi-threaded, use of fork() may lead to deadlocks in the child.
+exit 0
+== seed 1, C
+tests/activesoup/test_forms.py::test_form_submission_includes_form_fields_which_arent_specified project error: [unexpected-warning] line 153 of helper gave ResourceWarning: subprocess 3280525 is still running (…/subprocess.py:1127), and a fixture expects a warning by a warns of its own
+5 cases: 4 passed, 1 blocked; 1 project error
+exit 4
+== seed 1, D
+tests/activesoup/test_forms.py::test_form_submission_includes_form_fields_which_arent_specified project error: [unexpected-warning] line 153 of helper gave ResourceWarning: subprocess 3280609 is still running (…/subprocess.py:1127)
+5 cases: 4 passed, 1 blocked; 1 project error
+exit 4
+== seed 2, pytest
+  tests/activesoup/conftest.py:153: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+========================= 5 passed, 1 warning in 1.17s =========================
+exit 0
+== seed 2, oxitest
+  4 passed · 1 warning
+        │  DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+        │  DeprecationWarning: This process (pid=3280492) is multi-threaded, use of fork() may lead to deadlocks in the child.
+exit 0
+== seed 2, C
+tests/activesoup/test_forms.py::test_form_submission_includes_form_fields_which_arent_specified project error: [unexpected-warning] line 153 of helper gave DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC). (tests/activesoup/test_forms.py:153), and a fixture expects a warning by a warns of its own
+5 cases: 4 passed, 1 blocked; 1 project error
+exit 4
+== seed 2, D
+tests/activesoup/test_forms.py::test_form_submission_includes_form_fields_which_arent_specified project error: [unexpected-warning] line 153 of helper gave DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC). (tests/activesoup/test_forms.py:153)
+5 cases: 4 passed, 1 blocked; 1 project error
+exit 4
+== seed 3, pytest
+============================== 5 passed in 1.23s ===============================
+exit 0
+== seed 3, oxitest
+  4 passed · 1 warning
+        │  DeprecationWarning: This process (pid=3280504) is multi-threaded, use of fork() may lead to deadlocks in the child.
+exit 0
+== seed 3, C
+tests/activesoup/test_forms.py:133: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+tests/activesoup/test_forms.py::test_form_submission_includes_form_fields_which_arent_specified project error: [unexpected-warning] line 145 of localwebserver.discard gave ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'> (tests/activesoup/test_forms.py:133), and a fixture expects a warning by a warns of its own
+tests/activesoup/test_forms.py:133: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+tests/activesoup/test_forms.py::test_unspecified_fields_can_be_suppressed_on_form_submission project error: [unexpected-warning] line 145 of localwebserver.discard gave ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'> (tests/activesoup/test_forms.py:133), and a fixture expects a warning by a warns of its own
+tests/activesoup/test_forms.py:133: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+== seed 3, D
+tests/activesoup/test_forms.py:133: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+tests/activesoup/test_forms.py::test_form_submission_includes_form_fields_which_arent_specified project error: [unexpected-warning] line 145 of localwebserver.discard gave ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'> (tests/activesoup/test_forms.py:133)
+tests/activesoup/test_forms.py:133: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+tests/activesoup/test_forms.py::test_unspecified_fields_can_be_suppressed_on_form_submission project error: [unexpected-warning] line 145 of localwebserver.discard gave ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'> (tests/activesoup/test_forms.py:133)
+tests/activesoup/test_forms.py:133: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/stop.log' mode='w' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+== seed 4, pytest
+  tests/activesoup/conftest.py:159: DeprecationWarning: old_name is deprecated, use new_name
+========================= 5 passed, 1 warning in 1.20s =========================
+exit 0
+== seed 4, oxitest
+  4 passed · 1 warning
+        │  DeprecationWarning: old_name is deprecated, use new_name
+        │  DeprecationWarning: This process (pid=3280520) is multi-threaded, use of fork() may lead to deadlocks in the child.
+exit 0
+== seed 4, C
+tests/activesoup/test_forms.py::test_form_submission_includes_form_fields_which_arent_specified project error: [unexpected-warning] line 159 of helper gave DeprecationWarning: old_name is deprecated, use new_name (tests/activesoup/test_forms.py:159), and a fixture expects a warning by a warns of its own
+5 cases: 4 passed, 1 blocked; 1 project error
+exit 4
+== seed 4, D
+tests/activesoup/test_forms.py::test_form_submission_includes_form_fields_which_arent_specified project error: [unexpected-warning] line 159 of helper gave DeprecationWarning: old_name is deprecated, use new_name (tests/activesoup/test_forms.py:159)
+5 cases: 4 passed, 1 blocked; 1 project error
+exit 4

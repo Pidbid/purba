@@ -41,11 +41,17 @@ if seed == "1":
         f'    subprocess.Popen([sys.executable, "-m", "http.server", "{port}", "--bind", "127.0.0.1"])\n'
         f"    return {port}\n"
     )
-else:
+elif seed == "2":
     returns, body = "str", "    return datetime.datetime.utcnow().isoformat()\n"
+else:
+    returns, body = "int", "    return old_name()\n"
 decorator = {"pytest": "@pytest.fixture\n", "oxitest": "@oxi.fixture(lifetime=\"function\")\n", "purba": ""}[kind]
 fixture = f"{decorator}def helper() -> {returns}:\n{body}\n\n"
 imports = "import datetime\nimport subprocess\nimport sys\n"
+if seed == "4":
+    warning = '"old_name is deprecated, use new_name", DeprecationWarning, stacklevel=2'
+    fixture = f"def old_name() -> int:\n    warnings.warn({warning})\n    return 7\n\n\n{fixture}"
+    imports += "import warnings\n"
 
 if kind == "purba":
     replace(home, f"def {first}(\n", f"{fixture}def {first}(\n    helper: {returns} = use(helper),\n")
