@@ -58,7 +58,7 @@ fn through(
     })
 }
 
-/// The result of the load, then each of `functions`, which `mark` marks.
+/// The result of the load, then each of `functions`, whose test `mark` can change.
 fn under(
     module: Module,
     functions: &[&'static str],

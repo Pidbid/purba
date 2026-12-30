@@ -42,11 +42,11 @@ pub enum Message {
     Reloads,
     /// The load returned, and kept its module or met an interrupt.
     Loaded,
-    /// The zygote forked the test's process or a replay: its pid. Each side of the
-    /// fork sends this before a hook of the module runs in it, since the hook can end
-    /// the zygote.
+    /// The zygote forked the process of a test or of a replay: its pid. The process
+    /// sends this as it starts, when `process::fork` says.
     Born(libc::pid_t),
-    /// The test's process started: its pid.
+    /// The process of a test or of a replay ran the fork hooks of the module: its pid.
+    /// An interrupt can go to it from now on.
     Forked(libc::pid_t),
     /// A process that reads one expectation alone started: its pid. Or it
     /// ended: 0.

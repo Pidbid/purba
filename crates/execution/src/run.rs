@@ -126,9 +126,9 @@ pub enum Handed<T> {
 ///
 /// When a module stops before its tests, `each` takes it once, with its error,
 /// the error of each thread that its load took, and its tests, and no test of
-/// it runs. A module stops when a zygote cannot fork, when the load fails, or when
-/// a zygote ends before it is ready. Once `each` breaks, nothing further runs, and
-/// `hand` returns the break.
+/// it runs. A module stops when purba cannot fork its zygote, when its load fails, or
+/// when its zygote ends before it is ready. Once `each` breaks, nothing further runs,
+/// and `hand` returns the break.
 ///
 /// When the module's process ends after a test of it ran, `each` takes the
 /// tests left once, with that end, and no test left runs.
@@ -262,8 +262,6 @@ struct Zygote {
     bytes: Vec<u8>,
     /// The error of a frame that holds no message. purba trusts no frame after it.
     unreadable: Option<Error>,
-    /// The pid of the process that the zygote forked for the case, or 0 once it ended.
-    born: libc::pid_t,
     /// The wait status of the zygote, once purba reaped it.
     reaped: Option<libc::c_int>,
     /// The wait status that `Event::Ended` gave, once it did.
@@ -280,9 +278,9 @@ struct Zygote {
 enum Event {
     /// A message of the zygote, of a test's process, of a reader or of a replay.
     Frame(Message),
-    /// The module's process ended, and no other process of the module runs, so
-    /// nothing else comes: the error of a frame that held no message, if one came,
-    /// and the wait status of the module's process.
+    /// The module's process ended, and no process that purba reads from is left. It
+    /// holds the error of a frame that held no message, if one came, and the wait
+    /// status of the module's process.
     Ended(Option<Error>, libc::c_int),
     /// The first interrupt arrived. It comes once.
     Interrupt,
@@ -378,7 +376,7 @@ impl Purba<'_> {
     /// handler kept an interrupt in the load, no zygote forks again, and it
     /// gives the zygote that ended.
     ///
-    /// The module stops when a zygote cannot fork, when the load fails, or
+    /// The module stops when purba cannot fork a zygote, when the load fails, or
     /// when a zygote ends before it is ready.
     fn zygote(&self, module: &Module) -> Started {
         if interrupt::kept(self.py) {
@@ -434,7 +432,7 @@ impl Purba<'_> {
         let (tests_in, tests_out) = pipe().map_err(fork_error)?;
         let (frames_in, frames_out) = pipe().map_err(fork_error)?;
         let wake = wake().map_err(fork_error)?;
-        match fork(self.py, Role::Zygote, |_| {}).map_err(fork_error)? {
+        match fork(self.py, Role::Zygote, None).map_err(fork_error)? {
             Forked::Child => worker::zygote(
                 self,
                 module,
@@ -448,8 +446,8 @@ impl Purba<'_> {
 }
 
 /// How often, in milliseconds, purba looks whether the test's process still runs,
-/// once the zygote that forked it ended. That process is no child of purba, so
-/// nothing wakes purba at its end while another process holds its pipe.
+/// once the zygote that forked it ended. purba did not fork that process, so nothing
+/// wakes purba at its end while another process holds its pipe.
 const LOOK: libc::c_int = 50;
 
 impl Zygote {
@@ -463,7 +461,6 @@ impl Zygote {
             frames: Some(File::from(frames)),
             bytes: Vec::new(),
             unreadable: None,
-            born: 0,
             reaped: None,
             ended: None,
             interrupted: false,
@@ -482,22 +479,22 @@ impl Zygote {
         }
     }
 
-    /// Waits for the next event. On the way, it takes each message that every
-    /// caller takes alike. They are an interrupt that a child kept, the pid of a
-    /// test's process that the zygote forked, and the pid of a reader.
+    /// Waits for the next event. On the way, it takes the messages that every caller
+    /// takes alike: an interrupt that a child kept, the pid of a test's process or of a
+    /// replay, and the pid of a reader.
     ///
     /// Once the module's process ended, purba reads on while the test's process
     /// runs, since that one still sends what it found. It waits for no other
     /// process that holds the pipe, such as one that the test forked.
     fn event(&mut self) -> Event {
         loop {
-            if !self.interrupted && interrupt::first() != 0 {
+            if self.interrupt_waits() {
                 self.interrupted = true;
                 return Event::Interrupt;
             }
             match self.message() {
                 Some(Message::Kept(signum)) => interrupt::adopt(signum),
-                Some(Message::Born(pid)) => self.born = pid,
+                Some(Message::Born(pid)) => process::keep_born(pid),
                 Some(Message::Forked(pid)) => process::follow_test(pid),
                 Some(Message::Reader(pid)) => process::follow_reader(pid),
                 Some(message) => return Event::Frame(message),
@@ -507,7 +504,7 @@ impl Zygote {
                     // a process wrote before its end.
                     let last = self
                         .reaped
-                        .filter(|_| self.frames.is_none() || !process::runs(self.born));
+                        .filter(|_| self.frames.is_none() || !process::born_runs());
                     let limit = match (last, self.reaped) {
                         (Some(_), _) => 0,
                         (None, Some(_)) => LOOK,
@@ -515,7 +512,9 @@ impl Zygote {
                     };
                     if self.wake.wait(self.frames.as_ref(), limit) {
                         self.read();
-                    } else if let Some(status) = last {
+                    } else if let Some(status) = last
+                        && !self.interrupt_waits()
+                    {
                         self.ended = last;
                         process::follow_test(0);
                         return Event::Ended(self.unreadable.take(), status);
@@ -525,8 +524,13 @@ impl Zygote {
         }
     }
 
+    /// Whether an interrupt arrived that no event gave yet.
+    fn interrupt_waits(&self) -> bool {
+        !self.interrupted && interrupt::first() != 0
+    }
+
     /// The next message that purba read whole, if one is left. After a frame that
-    /// holds no message, it gives none, and drops what comes: a process that still
+    /// holds no message, it gives none, and drops what comes. A process that still
     /// writes then never waits on a full pipe.
     fn message(&mut self) -> Option<Message> {
         if self.unreadable.is_none() {
@@ -630,8 +634,8 @@ impl Zygote {
         self.until(|zygote, event| case.takes(zygote, event))
     }
 
-    /// Writes `message` to the zygote. A zygote that no longer reads ends, so the
-    /// loop then gives its end.
+    /// Writes `message` to the zygote. When the zygote no longer reads, it is about to
+    /// end, and the loop then gives its end.
     fn ask(&mut self, message: &Message) {
         if let Some(tests) = self.tests.as_mut()
             && message.write(tests).is_err()
@@ -658,8 +662,8 @@ struct Case<'a> {
     /// What the replay that runs now reads, or `None` as the test's own process
     /// runs.
     reading: Option<Box<Reading<'a>>>,
-    /// What the process that runs now sent so far. An interrupt that arrived as it
-    /// ran is `landed` for a replay, and `arrived` for the test's own process.
+    /// What the process that runs now sent so far, and whether an interrupt arrived as
+    /// it ran.
     sent: Sent,
     /// Each stock that the undo of a process of the case left changed or unchecked.
     changed: Vec<Changed>,
@@ -680,7 +684,6 @@ impl Case<'_> {
             Event::Frame(Message::Changed(stock)) => self.changed.push(stock),
             Event::Interrupt => sent.arrived = true,
             Event::Frame(Message::Ended(status)) => {
-                zygote.born = 0;
                 process::follow_test(0);
                 sent.end = Ok(status);
                 return self.next(zygote);
@@ -913,7 +916,7 @@ mod tests {
                     if sending.write_all(frame).is_err() {
                         break;
                     }
-                    // Each write then reaches the reader by itself.
+                    // The pause lets the reader take each write by itself.
                     std::thread::sleep(Duration::from_millis(1));
                 }
             };

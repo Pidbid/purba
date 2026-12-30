@@ -10,7 +10,7 @@
 //! buffers, and names how a process ended.
 
 use std::fs::File;
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, IntoRawFd};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -31,6 +31,10 @@ static ZYGOTE: AtomicI32 = AtomicI32::new(0);
 
 /// The pid of the test's process that runs now, or 0.
 static TEST: AtomicI32 = AtomicI32::new(0);
+
+/// The pid of the process that the zygote forked for a test or a replay, or 0. purba
+/// knows it from the fork on, and `TEST` only once the fork hooks of the module ran.
+static BORN: AtomicI32 = AtomicI32::new(0);
 
 /// The pid of the reader that runs now, the process that reads one expectation
 /// alone, or 0. purba and the test's process each keep it.
@@ -93,17 +97,22 @@ pub struct Child {
 /// For a zygote, the signal rings purba's [`Wake`]. The child gets back the action
 /// that was replaced.
 ///
-/// Each side of the fork gives the pid of the child to `born`, before a hook of the
-/// module runs in it. Under a debugger that follows the fork, the hooks run first.
+/// The child gives its pid to `born`, if there is one. No hook that the module runs after
+/// a fork starts before that, on either side, since such a hook can end this process.
+/// Under a debugger that follows the fork, the hooks run first.
 ///
 /// # Errors
 ///
 /// The operating system refused the fork, or the debugger raised in this process.
-pub fn fork(py: Python<'_>, role: Role, born: impl FnMut(libc::pid_t)) -> io::Result<Forked> {
+pub fn fork(
+    py: Python<'_>,
+    role: Role,
+    born: Option<&mut dyn FnMut(libc::pid_t)>,
+) -> io::Result<Forked> {
     let zygote = matches!(role, Role::Zygote);
     let (action, replaced) = if zygote {
-        // Each fork does this, since a program that calls `_main` twice can take the
-        // signal between the runs.
+        // Each fork of a zygote does this, since a program that calls `_main` twice can
+        // take the signal between the runs.
         let found = (hold(child_ended_action()), unmask_child());
         (INHERITED.get_or_init(|| found).0, None)
     } else {
@@ -174,8 +183,8 @@ impl Child {
     }
 
     /// The wait status of the process once it ended, or `None` while it runs. It
-    /// waits for nothing. Each error of `waitpid` gives the status 0, as a wait
-    /// that another part of the program made does, so that purba still prints its
+    /// waits for nothing. An error of `waitpid`, such as when another part of the
+    /// program took the status, gives the status 0, so that purba still prints its
     /// whole report.
     pub fn ended(&self) -> Option<libc::c_int> {
         #[cfg(test)]
@@ -352,25 +361,36 @@ fn unmask_child() -> bool {
 )]
 fn fork_unfollowed(
     py: Python<'_>,
-    mut born: impl FnMut(libc::pid_t),
+    born: Option<&mut dyn FnMut(libc::pid_t)>,
 ) -> io::Result<Option<libc::pid_t>> {
     flush(py);
     OWN.store(true, Ordering::SeqCst);
     // SAFETY: the caller holds the GIL, which `PyOS_BeforeFork` needs.
     unsafe { pyo3::ffi::PyOS_BeforeFork() };
-    // SAFETY: the child runs only Python and purba's own code, which Python's
-    // hooks after the fork made safe to run.
+    // The child writes one byte here once it called `born`. A byte, since another process
+    // can hold a copy of the pipe, which then never ends. Without a pipe, this process
+    // does not wait for the child.
+    let mut told = born.as_ref().and_then(|_| io::pipe().ok());
+    // SAFETY: the child runs `born`, which touches no Python. After that, it runs only
+    // Python and purba's own code, which Python's hooks after the fork made safe to run.
     let forked = unsafe { libc::fork() };
     if forked == 0 {
-        born(pid());
+        if let Some(born) = born {
+            born(pid());
+        }
+        if let Some((_, telling)) = &mut told {
+            let _ = telling.write_all(&[0]);
+        }
+        drop(told);
         // SAFETY: this is the child of the fork that `PyOS_BeforeFork` opened.
         unsafe { pyo3::ffi::PyOS_AfterFork_Child() };
         OWN.store(false, Ordering::SeqCst);
         return Ok(None);
     }
     let error = io::Error::last_os_error();
-    if forked > 0 {
-        born(forked);
+    if let Some((mut told, telling)) = told {
+        drop(telling);
+        let _ = told.read_exact(&mut [0]);
     }
     // SAFETY: this is the parent of the fork that `PyOS_BeforeFork` opened.
     unsafe { pyo3::ffi::PyOS_AfterFork_Parent() };
@@ -416,7 +436,7 @@ pub fn waiting<R: Send>(py: Python<'_>, work: impl FnOnce() -> R + Send) -> R {
 /// The operating system refused the fork, or the debugger raised in this process.
 fn fork_followed(
     py: Python<'_>,
-    mut born: impl FnMut(libc::pid_t),
+    born: Option<&mut dyn FnMut(libc::pid_t)>,
 ) -> io::Result<Option<libc::pid_t>> {
     let Some(following) = following(py) else {
         return fork_unfollowed(py, born);
@@ -429,11 +449,10 @@ fn fork_followed(
     // A debugger that cannot attach raises in the child too, so what it gave
     // does not say which side this is.
     if pid() != parent {
-        born(pid());
+        if let Some(born) = born {
+            born(pid());
+        }
         return Ok(None);
-    }
-    if let Ok(pid) = forked {
-        born(pid);
     }
     forked.map(Some).map_err(io::Error::other)
 }
@@ -493,18 +512,28 @@ fn follow_zygote(pid: libc::pid_t) {
 pub fn follow_test(pid: libc::pid_t) {
     TEST.store(pid, Ordering::SeqCst);
     READER.store(0, Ordering::SeqCst);
+    if pid == 0 {
+        BORN.store(0, Ordering::SeqCst);
+    }
     let signum = interrupt::arrived();
     if signum != 0 && pid != 0 && !interrupt::met() {
         forward(signum);
     }
 }
 
-/// Whether the process `pid`, which a zygote forked, still runs, where 0 is no
-/// process. purba asks this once that zygote ended, since then no frame says so. When
-/// purba is the first process of a container, that process is purba's own child now,
-/// and only a wait for it ends it.
-pub fn runs(pid: libc::pid_t) -> bool {
-    pid != 0 && !matches!(wait(pid, libc::WNOHANG), Ok(Some(_))) && exists(pid)
+/// Keeps `pid` as the process that the zygote forked for a test or a replay. purba sends
+/// it no signal before [`follow_test`].
+pub fn keep_born(pid: libc::pid_t) {
+    BORN.store(pid, Ordering::SeqCst);
+}
+
+/// Whether the process that the zygote forked for a test or a replay still runs. purba
+/// asks this after the zygote ended, since no frame then says that the process ended.
+/// When purba is the first process of a container, that process is purba's own child
+/// now, and keeps its pid until purba waits for it.
+pub fn born_runs() -> bool {
+    let born = BORN.load(Ordering::SeqCst);
+    born != 0 && !matches!(wait(born, libc::WNOHANG), Ok(Some(_))) && exists(born)
 }
 
 /// Keeps `pid` as the reader that runs now, or 0 once it ended. In the test's
@@ -650,7 +679,7 @@ fn wait(pid: libc::pid_t, options: libc::c_int) -> io::Result<Option<libc::c_int
 
 /// Gives `SIGCHLD` the handler `handler`, and gives the action that it replaced.
 /// A child that only stops sends no signal, and a system call that the signal
-/// lands in goes on.
+/// lands in goes on, unless it is `poll`.
 fn hold(handler: libc::sighandler_t) -> libc::sigaction {
     // SAFETY: an all-zero `sigaction` is `SIG_DFL`, with no flag and no mask.
     let mut new: libc::sigaction = unsafe { std::mem::zeroed() };

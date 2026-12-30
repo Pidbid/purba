@@ -289,7 +289,7 @@ signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGCHLD])
 os.execvp(sys.argv[1], sys.argv[1:])' "$@"
 }
 
-# The test outlives the zygote, and sends its facts after purba saw that end.
+# The test outlives the zygote, and sends its facts after purba saw the zygote end.
 @test "a zygote that dies ends its case, though a process that the test forked runs on" {
   cd "${BATS_TEST_TMPDIR:?set by bats}"
   leave_a_process

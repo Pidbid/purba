@@ -60,8 +60,8 @@ reason = "only execution builds an internal error"
 path = "purba_errors::Outcome::new"
 reason = "only execution makes an outcome"
 
-# Each step of the run of a module. Only execution calls one, through `hand`,
-# and each test of execution that runs a step.
+# The function that sets purba's process up for a run. Only `hand` calls it, and a
+# test of execution that runs Python in that process with no run.
 #
 #   the decision:  docs/decisions/execution-runs-the-modules-of-a-run.md
 
@@ -107,4 +107,4 @@ reason = "only the module `process` of purba-execution waits for a process"
 
 [[disallowed-methods]]
 path = "libc::poll"
-reason = "purba waits in one loop; take what `Zygote::until` of purba-execution gives"
+reason = "only the one loop of purba-execution waits for a descriptor"
