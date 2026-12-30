@@ -69,14 +69,6 @@ reason = "only execution makes an outcome"
 path = "purba_execution::attach"
 reason = "only execution steps a run; call `purba_execution::hand`"
 
-[[disallowed-methods]]
-path = "purba_execution::Purba::zygote"
-reason = "only execution steps a run; call `purba_execution::hand`"
-
-[[disallowed-methods]]
-path = "purba_execution::zygote::Zygote::run"
-reason = "only execution steps a run; call `purba_execution::hand`"
-
 # Functions of `libc` that fork, signal another process or wait for one.
 #
 #   the decision:  docs/decisions/execution-stays-one-part-with-a-module-for-each-job.md
@@ -108,3 +100,11 @@ reason = "only the module `process` of purba-execution waits for a process"
 [[disallowed-methods]]
 path = "libc::waitpid"
 reason = "only the module `process` of purba-execution waits for a process"
+
+# The function that purba's one loop waits in.
+#
+#   the decision:  docs/decisions/purba-waits-in-one-loop-and-the-guard-holds-the-clock.md
+
+[[disallowed-methods]]
+path = "libc::poll"
+reason = "purba waits in one loop; take what `Zygote::until` of purba-execution gives"
