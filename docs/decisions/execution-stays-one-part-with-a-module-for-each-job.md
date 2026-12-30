@@ -66,7 +66,7 @@ Each job sits in one module, so a change to a job starts there.
 - **One module owns each process of a run.** `process` holds the only list of pids. It forks, signals and ends each holder, the zygote and each test's process. It does the same for each process that reads an expectation alone, and for each process that holds a `Shared` stock. It forks the guard, and holds the code that the guard runs.
 - **The watch orders its own calls.** The [worker](../../CONTEXT.md#worker) makes one call around each step of a case. So a new check that needs only these steps changes no line of the worker.
 - **The worker holds the task of an async case.** Fixtures gives it each input and each undo as a step. So a sync case and an async case take one path, and fixtures never calls the test.
-- **The tests of execution call `hand`.** `Purba::zygote` and `Zygote::run` are private. `attach` stays public, for a test that runs Python before a run.
+- **The tests of execution call `hand`.** `Purba::zygote` and `Zygote::run` are private. `attach` stays public, for a test that runs Python in purba's own process with no run.
 - **The part that uses the value of a dial owns the dial.** So `cases-at-once`, `timeout` and `random-seed` belong to execution, `pythonpath` belongs to assertion, and `passed-output` belongs to reporting.
 - **Execution hands on what each case and each load wrote, and reporting says whether it prints.** For each text, execution also says whether CPython itself wrote in it. So no other part says which outcomes count against the run.
 
@@ -92,7 +92,6 @@ These records hold the rest of the shape:
 - **The commits that support this decision are older than the new shape, so they can stop supporting it.** [A line beside an outcome travels whole](a-line-beside-an-outcome-travels-whole.md#decision-outcome) lets a new line change fewer files. [Wayfinder: the builds of execution, its reshape first and then each job that a record decided](https://github.com/kalonji-tools/purba/issues/1950) asks again, once two builds land, whether the decision of an outcome leaves execution.
 - **Execution hands on the text of each pass, also when the run never prints it.** What that costs is unmeasured.
 - **A gate keeps only the forks, the signals to another process and the waits in their module.** The reviewer keeps each other job in its module.
-- **A build writes two tests of execution again, because each one needs a step that becomes private.** The count is a judgement, from the table of the tests in [fold-decision](#evidence).
 - **A test of the whole run reaches a moment in the middle of a run less easily than a test that takes each step.**
 - **The raters are weak evidence.** They are three agents of one model. Each one recognised purba, and had notes about it in its context. Small programs stood in for execution.
 
