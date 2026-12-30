@@ -280,8 +280,12 @@ const ONE_PATH: &str =
 /// The rule that a fault of a path breaks.
 const RULE: &str = "the lines before the first expectation take one path";
 
-/// The rule that a warning of the case breaks.
-const WARNS: &str = "a test expects a warning by warns";
+/// The rule that a warning of the call breaks.
+const WARNS: &str = ", and a test expects a warning by warns";
+
+/// The rule that a warning of the build or of the undo breaks: none, since no
+/// `warns` of the test runs then.
+const IN_A_FIXTURE: &str = "";
 
 /// The faults of the paths of a case and its warnings, each beside the name of
 /// its check and whether it lies in a `try` of another shape than one path. A
@@ -364,15 +368,28 @@ fn path_faults(facts: &Facts) -> Vec<(&'static str, String, bool)> {
             )
         }))
         .chain(facts.warned.first().map(|&(line, _)| {
-            let warnings: Vec<&str> = facts
-                .warned
-                .iter()
-                .map(|(_, words)| words.as_str())
-                .collect();
+            // The build sorts at 0, and the undo at the greatest line.
+            let clause = |of: &dyn Fn(usize) -> bool, rule: &str| {
+                let warnings: Vec<&str> = facts
+                    .warned
+                    .iter()
+                    .filter(|(line, _)| of(*line))
+                    .map(|(_, words)| words.as_str())
+                    .collect();
+                (!warnings.is_empty()).then(|| format!("{}{rule}", warnings.join("; ")))
+            };
+            let clauses: Vec<String> = [
+                clause(&|line| line == 0, IN_A_FIXTURE),
+                clause(&|line| line != 0 && line != usize::MAX, WARNS),
+                clause(&|line| line == usize::MAX, IN_A_FIXTURE),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
             (
                 line,
                 None,
-                format!("{}, and {WARNS}", warnings.join("; ")),
+                clauses.join("; "),
                 "unexpected-warning",
                 false,
             )
