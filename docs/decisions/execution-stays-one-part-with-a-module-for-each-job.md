@@ -29,9 +29,9 @@ The table holds the first criterion of each round, and one more criterion for th
 | | a module takes the name of its process | 3.00 (3 3 3) |
 | | the files of `dc065418` | 2.67 (2 3 3) |
 | how surely a test shows the behaviour that its name says | a test calls the whole run | 4.33 (4 5 4) |
-| | a test takes each step itself, as on `main` | 2.67 (3 2 3) |
+| | a test takes each step itself, as at `dc065418` | 2.67 (3 2 3) |
 | how easily a test reaches a moment in the middle of a run | a test calls the whole run | 2.67 (3 3 2) |
-| | a test takes each step itself, as on `main` | 5.00 (5 5 5) |
+| | a test takes each step itself, as at `dc065418` | 5.00 (5 5 5) |
 
 ## Considered Options
 
@@ -43,7 +43,7 @@ The table holds the first criterion of each round, and one more criterion for th
 - **A list holds each check of the watch, and each check says which steps it covers.** One list has one order, so an order that differs for one step does not fit it.
 - **Fixtures holds the task of an async case, as in the prototype.** Fixtures then calls the test.
 - **Execution hides the text of a pass, so it owns `passed-output`.** Execution and reporting then both say which outcomes count against the run, so a new kind of outcome changes both parts.
-- **The steps of a zygote stay public, as on `main`.** A test that steps the zygote takes the place of the run, so it misses what the run itself does wrong.
+- **The steps of a zygote stay public, as at `dc065418`.** A test that steps the zygote takes the place of the run, so it misses what the run itself does wrong.
 
 ## Decision Outcome
 
