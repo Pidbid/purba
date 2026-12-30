@@ -1,6 +1,7 @@
 from processes import leave
 
 leave("sleep", "20")
+leave("sleep", "20")
 
 
 def test_starts() -> None:

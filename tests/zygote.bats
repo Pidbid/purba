@@ -324,9 +324,13 @@ LINES
     '    timer = threading.Timer(5, stop)' '    timer.daemon = True' '    timer.start()' \
     '    assert got == [41, 41]' >test_pool.py
 
-  run -0 --separate-stderr purba test_pool.py
+  run -4 --separate-stderr purba test_pool.py
 
-  [[ "${output}" == $'test_pool.py::test_one passed\n1 case: 1 passed' ]] || false
+  # The start method of the Python decides which processes the executor leaves.
+  local left='test_pool.py::test_one project error: [process-left-alive] the case left '
+  [[ "${lines[0]}" == 'test_pool.py::test_one passed' ]] || false
+  [[ "${lines[1]}" == "${left}"* ]] || false
+  [[ "${lines[2]}" == '1 case: 1 passed; 1 project error' ]] || false
   [[ ! -e hung ]]
 }
 

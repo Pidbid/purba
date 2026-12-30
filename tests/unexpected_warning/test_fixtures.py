@@ -13,7 +13,7 @@ def library(books: int = use(shelf)) -> int:
 
 
 def leaves_open() -> int:
-    file = open("pyproject.toml")
+    file = open("pyproject.toml", encoding="utf-8")
     return len(file.read(1))
 
 
@@ -52,3 +52,23 @@ def test_stock(n: int = use(Drawer)) -> None:
 def test_each(books: int = use(library), n: int = use(Drawer)) -> None:
     got = books + n + shout()
     assert got == 3
+
+
+class Server(Samples[int], Fingerprints[int]):
+    def __init__(self) -> None:
+        warnings.warn("starts", UserWarning)
+
+    def sample(self) -> int:
+        warnings.warn("old", DeprecationWarning)
+        return 8001
+
+    def discard(self, value: int, /) -> None:
+        return None
+
+    def fingerprint(self, value: int, /) -> object:
+        return value
+
+
+def test_built(port: int = use(Server)) -> None:
+    got = port
+    assert got == 8001

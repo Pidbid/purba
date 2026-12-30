@@ -564,6 +564,23 @@ LINES
   [[ "${stderr}" == "${SIGINT_LINE}"$'\npurba ended by SIGINT' ]]
 }
 
+# The process runs in a session of its own, so the Ctrl-C does not reach it.
+@test "a Ctrl-C while a module loads still ends the process that the load left alive" {
+  cd "${BATS_TEST_TMPDIR:?set by bats}"
+  printf '%s\n' 'import subprocess' 'LEFT = subprocess.Popen(["sleep", "20"],' \
+    '    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,' \
+    '    start_new_session=True)' >server.py
+  printf '%s\n' 'import time' 'from pathlib import Path' 'from server import LEFT' \
+    'Path("pid").write_text(f"{LEFT.pid}\n")' 'Path("marker").touch()' 'time.sleep(10)' \
+    'def test_one():' '    assert 1 == 1' >test_load_serves.py
+
+  PYTHONPATH=. run -0 --separate-stderr interrupt test_load_serves.py 0
+
+  [[ "${output}" == '1 case: 1 unreached' ]] || false
+  [[ "${stderr}" == "${SIGINT_LINE}"$'\npurba ended by SIGINT' ]] || false
+  left_ended
+}
+
 @test "a Ctrl-C in a load whose process then exits leaves each test unreached, and no error" {
   cd "${BATS_TEST_TMPDIR:?set by bats}"
   printf '%s\n' 'import os, time' 'from pathlib import Path' \

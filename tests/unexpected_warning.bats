@@ -65,13 +65,16 @@ test_fixtures.py::test_inner project error: [unexpected-warning] line 7 of shelf
 UserWarning: inner (test_fixtures.py:7)
 test_fixtures.py::test_no_line project error: [unexpected-warning] leaves_open gave \
 ResourceWarning: unclosed file <_io.TextIOWrapper name='pyproject.toml' mode='r' \
-encoding='UTF-8'> (…)
+encoding='utf-8'> (…)
 test_fixtures.py::test_stock project error: [unexpected-warning] ${thrown}
 test_fixtures.py::test_each project error: [unexpected-warning] line 7 of shelf gave \
 UserWarning: inner (test_fixtures.py:7); line 53 gave UserWarning: loud (test_fixtures.py:32), \
 and a test expects a warning by warns; ${thrown}
-4 cases: 4 blocked; 4 project errors
-rerun 4 blocked: purba @.purba/failed.q
+test_fixtures.py::test_built project error: [unexpected-warning] line 59 of Server gave \
+UserWarning: starts (test_fixtures.py:59); line 62 of Server.sample gave \
+DeprecationWarning: old (test_fixtures.py:62)
+5 cases: 5 blocked; 5 project errors
+rerun 5 blocked: purba @.purba/failed.q
 LINES
   [[ -z "${stderr}" ]]
 }

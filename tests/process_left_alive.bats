@@ -68,7 +68,7 @@ on_linux() {
 }
 
 @test "a case that leaves a process alive keeps its outcome, and purba ends the process" {
-  run -4 --separate-stderr purba test_left.py
+  run -1 --separate-stderr purba test_left.py
 
   local left='project error: [process-left-alive] the case left a process alive'
   left+=' (pid N: sleep 20), which is ended'
@@ -85,6 +85,9 @@ test_left.py::test_later passed
 rerun 1 failed: purba @.purba/failed.q
 LINES
   [[ -z "${stderr}" ]] || false
+  local named
+  named=$(sed -nE 's/.*\(pid ([0-9]+): .*/\1/p' <<<"${output}")
+  diff pids - <<<"${named}" || false
   gone pids 2
 }
 
@@ -110,6 +113,20 @@ test_ends.py::test_stops passed
 LINES
   [[ -z "${stderr}" ]] || false
   gone pids 1
+}
+
+# A thread ends the `sleep 20` some 20 ms after the test ended.
+@test "the check waits for a process that a thread ends, and not for one that lives 2 seconds" {
+  run -4 --separate-stderr purba test_wait_limit.py
+
+  prints <<LINES || false
+test_wait_limit.py::test_stops passed
+test_wait_limit.py::test_stops project error: [process-left-alive] \
+the case left a process alive (pid N: sleep 2), which is ended
+1 case: 1 passed; 1 project error
+LINES
+  [[ -z "${stderr}" ]] || false
+  gone pids 2
 }
 
 @test "a stock that stops its process gives no line" {
@@ -225,6 +242,23 @@ LINES
   gone pids 1
 }
 
+# purba ends no process that a replay leaves, so only the first one is gone.
+@test "a case that leaves a process alive still replays its later expectations" {
+  run -4 --separate-stderr purba test_replayed.py
+
+  prints <<LINES || false
+test_replayed.py::test_differs project error: [readings-differ] assert len(ports) == 0 \
+holds after the expectations before it, and not when read alone
+test_replayed.py::test_differs project error: [process-left-alive] \
+the case left a process alive (pid N: sleep 20), which is ended
+1 case: 1 blocked; 2 project errors
+rerun 1 blocked: purba @.purba/failed.q
+LINES
+  [[ -z "${stderr}" ]] || false
+  head -n 1 pids >first
+  gone first 1
+}
+
 # Python gives 0 for a process whose status something else took.
 @test "an atexit function still gets the status of a process that ended" {
   run -0 --separate-stderr purba test_atexit.py
@@ -235,6 +269,19 @@ test_atexit.py::test_ends passed
 LINES
   [[ -z "${stderr}" ]] || false
   diff status - <<<3
+}
+
+@test "an atexit function still gets the status of a process that purba ended" {
+  run -4 --separate-stderr purba test_status.py
+
+  prints <<LINES || false
+test_status.py::test_leaves passed
+test_status.py::test_leaves project error: [process-left-alive] \
+the case left a process alive (pid N: sleep 20), which is ended
+1 case: 1 passed; 1 project error
+LINES
+  [[ -z "${stderr}" ]] || false
+  diff status - <<<-15
 }
 
 # `poll` gives 0 for a process of another process, so each test passes only when
@@ -255,19 +302,52 @@ LINES
   gone pids 3
 }
 
-@test "a process of the load and one of the test share one line" {
+# The `atexit` function of `multiprocessing` waits for the process of the load.
+@test "a load that leaves a multiprocessing.Process does not hold the run" {
+  SECONDS=0
+  run -4 --separate-stderr purba test_load_multiprocessing.py
+
+  ((SECONDS < 10)) || false
+  prints <<LINES || false
+test_load_multiprocessing.py::test_one passed
+test_load_multiprocessing.py::test_one project error: [process-left-alive] \
+the load of test_load_multiprocessing.py left a process alive in the case \
+(pid N: a fork of the case's process), which is ended
+1 case: 1 passed; 1 project error
+LINES
+  [[ -z "${stderr}" ]] || false
+  gone pids 2
+}
+
+@test "a double fork of a load is a process that the load left, on Linux" {
+  on_linux
+
+  run -4 --separate-stderr purba test_load_double_fork.py
+
+  prints <<LINES || false
+test_load_double_fork.py::test_one passed
+test_load_double_fork.py::test_one project error: [process-left-alive] \
+the load of test_load_double_fork.py left a process alive in the case \
+(pid N: sleep 20), which is ended
+1 case: 1 passed; 1 project error
+LINES
+  [[ -z "${stderr}" ]] || false
+  gone pids 2
+}
+
+@test "the processes of the load and one of the test share one line" {
   run -4 --separate-stderr purba test_load_and_case.py
 
-  local left='[process-left-alive] the load of test_load_and_case.py left a process alive in'
-  left+=' the case (pid N: sleep 20), which is ended; the case left a process alive'
-  left+=' (pid N: sleep 19), which is ended'
+  local left='[process-left-alive] the load of test_load_and_case.py left 2 processes alive in'
+  left+=' the case (pid N: sleep 20; pid N: sleep 20), which are ended; the case left a'
+  left+=' process alive (pid N: sleep 19), which is ended'
   prints <<LINES || false
 test_load_and_case.py::test_starts passed
 test_load_and_case.py::test_starts project error: ${left}
 1 case: 1 passed; 1 project error
 LINES
   [[ -z "${stderr}" ]] || false
-  gone pids 3
+  gone pids 5
 }
 
 @test "a load that fails leaves no process alive, and prints no line of it" {
@@ -281,6 +361,41 @@ rerun 1 blocked: purba @.purba/failed.q
 LINES
   [[ -z "${stderr}" ]] || false
   gone pids 1
+}
+
+# The first load leaves a process, so the test's own process loads the module again.
+@test "a load that fails only in the test's process gives the line of its process too" {
+  run -4 --separate-stderr purba test_load_raises_later.py
+
+  prints <<LINES || false
+test_load_raises_later.py::test_one project error: ConnectionError: refused
+test_load_raises_later.py::test_one project error: [process-left-alive] \
+the load of test_load_raises_later.py left a process alive in the case \
+(pid N: sleep 20), which is ended
+1 case: 1 blocked; 2 project errors
+rerun 1 blocked: purba @.purba/failed.q
+LINES
+  [[ -z "${stderr}" ]] || false
+  gone pids 2
+}
+
+@test "a case that a changed stock blocks prints no line, and the process of its load is ended" {
+  run -4 --separate-stderr purba test_blocked.py
+
+  prints <<LINES || false
+test_blocked.py::test_changes passed
+test_blocked.py::test_changes project error: [stock-left-changed] \
+Drawer after restore at test_blocked.py:14
+    expected  ()
+    reading   (1,)
+test_blocked.py::test_changes project error: [process-left-alive] \
+the load of test_blocked.py left a process alive in the case (pid N: sleep 20), which is ended
+test_blocked.py::test_takes blocked: test_blocked.py::test_changes left Drawer changed
+2 cases: 1 passed, 1 blocked; 2 project errors
+rerun 1 blocked: purba @.purba/failed.q
+LINES
+  [[ -z "${stderr}" ]] || false
+  gone pids 3
 }
 
 # The warning ends with the place in `subprocess`, which depends on the Python.
