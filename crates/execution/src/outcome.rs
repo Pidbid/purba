@@ -283,9 +283,9 @@ const RULE: &str = "the lines before the first expectation take one path";
 /// The rule that a warning of the call breaks.
 const WARNS: &str = ", and a test expects a warning by warns";
 
-/// The rule that a warning of the build or of the undo breaks: none, since no
-/// `warns` of the test runs then.
-const IN_A_FIXTURE: &str = "";
+/// The rule that a warning of the build or of the undo breaks. No `warns` of the
+/// test runs then.
+const IN_A_FIXTURE: &str = ", and a fixture expects a warning by a warns of its own";
 
 /// The faults of the paths of a case and its warnings, each beside the name of
 /// its check and whether it lies in a `try` of another shape than one path. A

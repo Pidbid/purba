@@ -504,6 +504,8 @@ impl Replays {
             shown: Box::new(|file: &str| whence::from_root(&folders, file)),
             frame: Box::new(|err: &PyErr| whence::of(py, &folders, err, None)),
             kept: Box::new(interrupt::kept_now),
+            // No warning of a replay counts.
+            calls: Box::new(|_, _| ()),
         };
         stocks.undo(py, true, &undoing)
     }
@@ -893,6 +895,7 @@ impl<'py> Worker<'py> {
             shown: Box::new(move |file: &str| whence::from_root(folders, file)),
             frame: Box::new(move |err: &PyErr| whence::of(py, folders, err, None)),
             kept: Box::new(interrupt::kept_now),
+            calls: Box::new(move |name, function| watch::calls(py, name, function)),
         }
     }
 

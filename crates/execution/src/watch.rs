@@ -275,6 +275,13 @@ impl Case<'_, '_> {
     }
 }
 
+/// Says that fixtures calls `function` next, which a line names as `name`. Each
+/// later warning of the build and of the undo names it.
+pub fn calls(py: Python<'_>, name: String, function: &Bound<'_, PyAny>) {
+    let code = function.getattr("__code__").ok().map(Bound::unbind);
+    warning::recorder(py).calls(name, code);
+}
+
 /// The line of `words` about a thread, which charges `step`.
 const fn of_a_thread(words: String, step: Step) -> Line {
     Line {
