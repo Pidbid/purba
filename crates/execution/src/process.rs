@@ -97,8 +97,9 @@ pub struct Child {
 /// For a zygote, the signal rings purba's [`Wake`]. The child gets back the action
 /// that was replaced.
 ///
-/// The child gives its pid to `born`, if there is one. No hook that the module runs after
-/// a fork starts before that, on either side, since such a hook can end this process.
+/// The child gives its pid to `born`, if there is one, which touches no Python. The hooks
+/// of `os.register_at_fork` run after that on both sides, since such a hook can end this
+/// process. Without a free file descriptor, the hooks of this process do not wait for it.
 /// Under a debugger that follows the fork, the hooks run first.
 ///
 /// # Errors
@@ -111,7 +112,7 @@ pub fn fork(
 ) -> io::Result<Forked> {
     let zygote = matches!(role, Role::Zygote);
     let (action, replaced) = if zygote {
-        // Each fork of a zygote does this, since a program that calls `_main` twice can
+        // Each fork that makes a zygote does this, since a program that calls `_main` twice can
         // take the signal between the runs.
         let found = (hold(child_ended_action()), unmask_child());
         (INHERITED.get_or_init(|| found).0, None)
@@ -367,9 +368,9 @@ fn fork_unfollowed(
     OWN.store(true, Ordering::SeqCst);
     // SAFETY: the caller holds the GIL, which `PyOS_BeforeFork` needs.
     unsafe { pyo3::ffi::PyOS_BeforeFork() };
-    // The child writes one byte here once it called `born`. A byte, since another process
-    // can hold a copy of the pipe, which then never ends. Without a pipe, this process
-    // does not wait for the child.
+    // The child writes one byte here once it called `born`. The end of the pipe says less,
+    // since another process can hold a copy of the pipe. Without a pipe, this process does
+    // not wait for the child.
     let mut told = born.as_ref().and_then(|_| io::pipe().ok());
     // SAFETY: the child runs `born`, which touches no Python. After that, it runs only
     // Python and purba's own code, which Python's hooks after the fork made safe to run.
@@ -390,7 +391,10 @@ fn fork_unfollowed(
     let error = io::Error::last_os_error();
     if let Some((mut told, telling)) = told {
         drop(telling);
-        let _ = told.read_exact(&mut [0]);
+        // A refused fork made no child that could write.
+        if forked > 0 {
+            let _ = told.read_exact(&mut [0]);
+        }
     }
     // SAFETY: this is the parent of the fork that `PyOS_BeforeFork` opened.
     unsafe { pyo3::ffi::PyOS_AfterFork_Parent() };
@@ -521,8 +525,8 @@ pub fn follow_test(pid: libc::pid_t) {
     }
 }
 
-/// Keeps `pid` as the process that the zygote forked for a test or a replay. purba sends
-/// it no signal before [`follow_test`].
+/// Keeps `pid` as the process that the zygote forked for a test or a replay. Before
+/// [`follow_test`], purba sends it no signal but the SIGKILL of [`kill_each`].
 pub fn keep_born(pid: libc::pid_t) {
     BORN.store(pid, Ordering::SeqCst);
 }
@@ -573,7 +577,7 @@ pub fn forward(signum: libc::c_int) {
 /// reader. It calls only functions that a signal handler may call.
 pub fn kill_each() -> bool {
     let mut killed = false;
-    for process in [&TEST, &ZYGOTE, &READER] {
+    for process in [&BORN, &TEST, &ZYGOTE, &READER] {
         killed |= signal(process.load(Ordering::SeqCst), libc::SIGKILL);
     }
     killed
@@ -678,8 +682,8 @@ fn wait(pid: libc::pid_t, options: libc::c_int) -> io::Result<Option<libc::c_int
 }
 
 /// Gives `SIGCHLD` the handler `handler`, and gives the action that it replaced.
-/// A child that only stops sends no signal, and a system call that the signal
-/// lands in goes on, unless it is `poll`.
+/// A child that only stops sends no signal. The signal ends a `poll` that it lands in,
+/// and a few other calls, such as `select`. Each other system call goes on.
 fn hold(handler: libc::sighandler_t) -> libc::sigaction {
     // SAFETY: an all-zero `sigaction` is `SIG_DFL`, with no flag and no mask.
     let mut new: libc::sigaction = unsafe { std::mem::zeroed() };

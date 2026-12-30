@@ -1448,8 +1448,7 @@ mod tests {
         drop(ran.release);
     }
 
-    /// The words of the stand-in's process that ended. No child has its pid,
-    /// so its wait status reads 0.
+    /// The words of the stand-in's process, which ends with the wait status 0.
     const ENDED: &str = "the module's process exited 0";
 
     /// The facts of a case whose two expectations held in order.

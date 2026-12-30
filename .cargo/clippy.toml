@@ -107,4 +107,4 @@ reason = "only the module `process` of purba-execution waits for a process"
 
 [[disallowed-methods]]
 path = "libc::poll"
-reason = "only the one loop of purba-execution waits for a descriptor"
+reason = "purba itself waits for a descriptor only in the one loop of purba-execution"
