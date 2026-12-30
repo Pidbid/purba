@@ -693,7 +693,7 @@ mod tests {
     use purba_assertion::{Swallowed, Try};
 
     use super::*;
-    use crate::facts::{Expectation, PathFault};
+    use crate::facts::{Expectation, PathFault, Step};
 
     /// The line that `order` gives for `facts` with no suppression, as text a
     /// row can compare.
@@ -1875,6 +1875,85 @@ mod tests {
         ];
         for (row, facts, suppressions, gives) in rows {
             assert_eq!(warned(&facts, suppressions), gives, "{row}");
+        }
+    }
+
+    #[test]
+    fn a_suppression_reaches_a_line_beside_the_outcome() {
+        let left = "the case left a process alive (pid 7: sleep 20), which is ended";
+        let reason: &[(&str, &str)] = &[("process-left-alive", "the driver stays up")];
+        let called = |called| Facts {
+            called,
+            expectations: vec![read(1, true)],
+            stated: true,
+            ..Facts::default()
+        };
+        // Each row: the check of the line, the facts, the suppressions, the
+        // lines that stay, and the warnings.
+        for (row, check, facts, suppressions, lines, warnings) in [
+            (
+                "a line whose check no suppression names stays a project error",
+                Some("process-left-alive"),
+                called(Called::Returned),
+                &[][..],
+                vec![format!("project error: [process-left-alive] {left}")],
+                vec![],
+            ),
+            (
+                "a suppression of its check turns the line into a warning",
+                Some("process-left-alive"),
+                called(Called::Returned),
+                reason,
+                vec![],
+                vec![format!("[process-left-alive] {left}")],
+            ),
+            (
+                "so it does beside a raise, where the order judges no suppression",
+                Some("process-left-alive"),
+                called(raised("ValueError: v")),
+                reason,
+                vec![],
+                vec![format!("[process-left-alive] {left}")],
+            ),
+            (
+                "a line with no check stays",
+                None,
+                called(Called::Returned),
+                reason,
+                vec![format!("project error: {left}")],
+                vec![],
+            ),
+            (
+                "a line of a check that no suppression reaches stays",
+                Some("stock-left-changed"),
+                called(Called::Returned),
+                &[("stock-left-changed", "the stock is slow")],
+                vec![format!("project error: [stock-left-changed] {left}")],
+                vec![],
+            ),
+        ] {
+            let mut case = Case::of(facts);
+            case.lines.push(crate::facts::Line {
+                check: check.map(str::to_owned),
+                words: left.to_owned(),
+                rows: None,
+                charges: Step::Test,
+                ends_replays: false,
+            });
+            let decided = order(case, suppressions);
+            let stays: Vec<String> = decided
+                .lines
+                .into_iter()
+                .map(|line| line.error().line())
+                .collect();
+            let gives: Vec<String> = decided
+                .suppressed
+                .warnings
+                .iter()
+                .map(|warning| format!("[{}] {}", warning.check, warning.words))
+                .collect();
+
+            assert_eq!((stays, gives), (lines, warnings), "{row}");
         }
     }
 
